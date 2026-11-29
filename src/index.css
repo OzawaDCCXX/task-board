@@ -130,3 +130,27 @@ h1 small { font-weight: 500; color: var(--muted); font-size: 12px; margin-left: 
 .g-bar .h:hover { background: rgba(255,255,255,.35); }
 .g-nodate { position: sticky; left: calc(var(--side) + 8px); top: 0; line-height: 36px; font-size: 12px; color: var(--muted); padding-left: 8px; }
 .g-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--danger); opacity: .6; pointer-events: none; z-index: 1; }
+
+/* ステータス色（ガントチャート） */
+:root { --st-todo: #e3e6ee; --st-todo-fg: #3c4457; --st-doing: #3b4fd8; --st-review: #d98a00; --st-done: #1f8a4c; }
+@media (prefers-color-scheme: dark) {
+  :root { --st-todo: #3a4152; --st-todo-fg: #d5dae6; --st-doing: #6170f0; --st-review: #e09a1f; --st-done: #2f9e5e; }
+}
+.st-todo { background: var(--st-todo); color: var(--st-todo-fg); }
+.st-doing { background: var(--st-doing); color: #fff; }
+.st-review { background: var(--st-review); color: #fff; }
+.st-done { background: var(--st-done); color: #fff; }
+.g-bar.st-done { opacity: .5; }
+.g-bar.st-todo { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-todo-fg) 35%, transparent); }
+.g-bar .lbl { color: inherit; text-shadow: none; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.sw.over { background: transparent; outline: 2px solid var(--danger); outline-offset: -2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.g-grouptoggle { border: 0; border-right: 1px solid var(--line); cursor: pointer; text-align: left; font: inherit; font-weight: 700; font-size: 13px; color: var(--fg); }
+.g-grouptoggle:hover { background: color-mix(in srgb, var(--accent) 8%, var(--sunken)); }
+.g-grouptoggle .chev { display: inline-block; width: 12px; color: var(--muted); transition: transform .15s; }
+.g-grouptoggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .g-grouptoggle .chev { transition: none; } }
+.g-summary { position: absolute; top: 6px; height: 18px; display: flex; border-radius: 4px; overflow: hidden; font-size: 10px; font-weight: 700; }
+.g-summary .seg-part { flex-basis: 0; display: flex; align-items: center; justify-content: center; min-width: 14px; }

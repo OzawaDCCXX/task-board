@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { dayInfo, fromDay, toDay, todayStr } from "../lib/dates";
-import type { Issue, Project } from "../types";
+import { STATUSES, type Issue, type Project } from "../types";
 
 interface Props {
   issues: Issue[];
@@ -33,6 +33,13 @@ function span(i: Issue): [number, number] | null {
 export default function Gantt({ issues, projects, onOpen, onReschedule }: Props) {
   const [zoom, setZoom] = useState<Zoom>(() => (localStorage.getItem("tb.zoom") as Zoom) || "day");
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem("tb.collapsed") ?? "[]") as string[]);
+    } catch {
+      return new Set();
+    }
+  });
   const dragRef = useRef<Drag | null>(null);
   const today = toDay(todayStr());
   const w = WIDTH[zoom];
@@ -75,6 +82,16 @@ export default function Gantt({ issues, projects, onOpen, onReschedule }: Props)
     }
     return out;
   }, [days]);
+
+  function toggleGroup(id: string) {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      localStorage.setItem("tb.collapsed", JSON.stringify([...next]));
+      return next;
+    });
+  }
 
   function setZoomKeep(z: Zoom) {
     setZoom(z);
@@ -129,6 +146,12 @@ export default function Gantt({ issues, projects, onOpen, onReschedule }: Props)
           <button type="button" aria-pressed={zoom === "day"} onClick={() => setZoomKeep("day")}>日</button>
           <button type="button" aria-pressed={zoom === "week"} onClick={() => setZoomKeep("week")}>週</button>
         </div>
+        <div className="legend" aria-label="ステータスの色">
+          {STATUSES.map((st) => (
+            <span key={st.id}><i className={`sw st-${st.id}`} />{st.name}</span>
+          ))}
+          <span><i className="sw over" />期限切れ</span>
+        </div>
         <span className="hint">横棒をドラッグで日程を移動、両端のつまみで開始日・期限を変更できます。</span>
       </div>
       <div className="gantt" style={{ ["--dw" as string]: `${w}px` }}>
@@ -157,36 +180,48 @@ export default function Gantt({ issues, projects, onOpen, onReschedule }: Props)
         {groups.map(({ project, rows }) => (
           <div key={project.id} className="g-group">
             <div className="g-row g-grouprow">
-              <div className="g-side"><span className="dot" style={{ background: project.color }} />{project.name}<span className="n">{rows.length}</span></div>
-              <div className="g-track" style={{ width: gridW }} />
+              <button
+                type="button"
+                className="g-side g-grouptoggle"
+                aria-expanded={!collapsed.has(project.id)}
+                onClick={() => toggleGroup(project.id)}
+              >
+                <span className="chev" aria-hidden="true">▸</span>
+                <span className="dot" style={{ background: project.color }} />
+                {project.name}
+                <span className="n">{rows.length}</span>
+              </button>
+              <div className="g-track" style={{ width: gridW }}>
+                {collapsed.has(project.id) && <GroupSummary rows={rows} from={from} w={w} />}
+              </div>
             </div>
-            {rows.map((i) => {
+            {!collapsed.has(project.id) && rows.map((i) => {
               const r = span(i);
               const live = drag?.id === i.id ? [drag.s, drag.e] : r;
-              const done = i.status === "done";
-              const over = !done && i.due_date && toDay(i.due_date) < today;
+              const over = i.status !== "done" && i.due_date && toDay(i.due_date) < today;
               return (
                 <div key={i.id} className="g-row">
                   <button type="button" className="g-side g-title" onClick={() => onOpen(i)} title={i.title}>
+                    <i className={`sw st-${i.status}`} aria-label={statusName(i.status)} />
                     <span className="key">{project.key}-{i.number}</span>
                     <span className="t">{i.title}</span>
                   </button>
                   <div className="g-track" style={{ width: gridW }}>
                     {live ? (
                       <div
-                        className={`g-bar${done ? " done" : ""}${over ? " over" : ""}${drag?.id === i.id ? " dragging" : ""}`}
-                        style={{ left: (live[0] - from) * w, width: (live[1] - live[0] + 1) * w, background: project.color }}
+                        className={`g-bar st-${i.status}${over ? " over" : ""}${drag?.id === i.id ? " dragging" : ""}`}
+                        style={{ left: (live[0] - from) * w, width: (live[1] - live[0] + 1) * w }}
                         onPointerDown={(e) => beginDrag(e, i, "move")}
                         onPointerMove={(e) => onMove(e, i)}
                         onPointerUp={() => endDrag(i)}
                         onPointerCancel={() => { dragRef.current = null; setDrag(null); }}
                         role="button"
                         tabIndex={0}
-                        aria-label={`${i.title} ${fromDay(live[0])} から ${fromDay(live[1])}`}
+                        aria-label={`${i.title}（${statusName(i.status)}） ${fromDay(live[0])} から ${fromDay(live[1])}`}
                         onKeyDown={(e) => e.key === "Enter" && onOpen(i)}
                       >
                         <span className="h l" onPointerDown={(e) => beginDrag(e, i, "start")} />
-                        <span className="lbl">{i.assignee || ""}</span>
+                        <span className="lbl">{statusName(i.status)}{i.assignee ? ` · ${i.assignee}` : ""}</span>
                         <span className="h r" onPointerDown={(e) => beginDrag(e, i, "end")} />
                       </div>
                     ) : (
@@ -200,6 +235,27 @@ export default function Gantt({ issues, projects, onOpen, onReschedule }: Props)
         ))}
         <div className="g-today" style={{ left: `calc(var(--side) + ${(today - from) * w + w / 2}px)` }} aria-hidden="true" />
       </div>
+    </div>
+  );
+}
+
+function statusName(id: Issue["status"]): string {
+  return STATUSES.find((s) => s.id === id)?.name ?? id;
+}
+
+/** 折りたたんだプロジェクトの期間と、ステータスごとの件数をまとめて表示する */
+function GroupSummary({ rows, from, w }: { rows: Issue[]; from: number; w: number }) {
+  const spans = rows.map(span).filter((r): r is [number, number] => r !== null);
+  if (!spans.length) return null;
+  const lo = Math.min(...spans.map((r) => r[0]));
+  const hi = Math.max(...spans.map((r) => r[1]));
+  const total = rows.length;
+  return (
+    <div className="g-summary" style={{ left: (lo - from) * w, width: (hi - lo + 1) * w }} title="クリックで開く場合は左のプロジェクト名を押してください">
+      {STATUSES.map((st) => {
+        const n = rows.filter((r) => r.status === st.id).length;
+        return n ? <span key={st.id} className={`seg-part st-${st.id}`} style={{ flexGrow: n / total }}>{n}</span> : null;
+      })}
     </div>
   );
 }
