@@ -11,6 +11,12 @@ Jira風のカンバン型タスク管理アプリです。「バカロク認知�
 - Supabase Auth（メール＋パスワード）と行レベルセキュリティで本人のデータのみ表示
 - 別タブ・別端末の変更をリアルタイム反映
 
+## 公開URL
+
+https://ozawadccxx.github.io/task-board/
+
+`main` へのpushで GitHub Actions が自動でビルド・公開します。
+
 ## セットアップ
 
 1. `supabase/migrations/` の SQL を Supabase プロジェクトに適用します。
